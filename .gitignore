@@ -3,6 +3,7 @@ dist/
 build/
 .gradle/
 .vercel/
+supabase/.temp/
 *.db
 *.db-*
 .env*
