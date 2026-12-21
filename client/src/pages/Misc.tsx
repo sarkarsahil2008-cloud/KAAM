@@ -54,7 +54,7 @@ function EditProfile({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const [f, setF] = useState({ name: user!.name, phone: user!.phone || '' }), [av, setAv] = useState<string[]>(user!.avatar ? [user!.avatar] : []);
   return (
     <Sheet title="Edit profile" onClose={onClose}>
-      <form className="stack" onSubmit={async (e) => { e.preventDefault(); const r = await run('s', () => api('/me', { method: 'PATCH', body: { name: f.name, ...(f.phone && { phone: f.phone }), avatar: av[0] ?? null } })); if (r) onSaved(); }}>
+      <form className="stack" onSubmit={async (e) => { e.preventDefault(); const r = await run('s', () => api('/me', { method: 'PATCH', body: { name: f.name, phone: f.phone.trim() || null, avatar: av[0] ?? null } })); if (r) onSaved(); }}>
         <div className="stack-s"><span className="small bold">Profile photo</span><ImagePicker value={av} onChange={(v) => setAv(v.slice(-1))} max={1} label="Upload" /></div>
         <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required minLength={2} /></Field>
         <Field label="Phone"><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>

@@ -59,8 +59,9 @@ r.post('/auth/login', limiter, wrap(async (req, res) => {
 
 r.get('/me', auth, wrap(async (req, res) => res.json(await publicUser(req.user.id))));
 r.patch('/me', auth, wrap(async (req, res) => {
-  const d = parse(z.object({ name: z.string().trim().min(2).max(60).optional(), phone: phone.optional(), avatar: z.string().max(300).nullable().optional() }), req.body);
-  await run('UPDATE users SET name=COALESCE(?,name), phone=COALESCE(?,phone), avatar=COALESCE(?,avatar) WHERE id=?', d.name ?? null, d.phone ?? null, d.avatar ?? null, req.user.id);
+  const d = parse(z.object({ name: z.string().trim().min(2).max(60).optional(), phone: phone.nullable().optional(), avatar: z.string().max(300).nullable().optional() }), req.body);
+  await run('UPDATE users SET name=COALESCE(?,name), phone=CASE WHEN ? THEN ? ELSE phone END, avatar=CASE WHEN ? THEN ? ELSE avatar END WHERE id=?',
+    d.name ?? null, d.phone !== undefined, d.phone ?? null, d.avatar !== undefined, d.avatar ?? null, req.user.id);
   res.json(await publicUser(req.user.id));
 }));
 r.post('/me/password', auth, wrap(async (req, res) => {

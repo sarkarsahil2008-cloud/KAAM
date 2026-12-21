@@ -24,6 +24,20 @@ test('auth: wrong password rejected, register validates, duplicate email blocked
   assert.equal((await call('POST', '/auth/register', null, { name: 'New Person', email: 'new@kaam.in', password: 'longenough1' })).status, 409);
 });
 
+test('profile updates can set and clear the avatar and phone', async () => {
+  const token = (await call('POST', '/auth/register', null, { name: 'Profile Tester', email: 'profile@kaam.in', password: 'longenough1' })).body.token;
+  const avatar = '/uploads/profile-test.png';
+  const updated = await call('PATCH', '/me', token, { avatar, phone: '+15551234567' });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.avatar, avatar);
+  assert.equal(updated.body.phone, '+15551234567');
+
+  const cleared = await call('PATCH', '/me', token, { avatar: null, phone: null });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.avatar, null);
+  assert.equal(cleared.body.phone, null);
+});
+
 test('natural-language search finds the right provider and never leaks exact coordinates', async () => {
   const r = await call('GET', `/search?q=${encodeURIComponent('I need someone to repair my washing machine')}&${LOC}`);
   assert.equal(r.status, 200);
