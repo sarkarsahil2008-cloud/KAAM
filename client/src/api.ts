@@ -80,12 +80,14 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   }
 }
 
-export async function upload(file: File): Promise<string> {
+export async function upload(file: File, options: { privateAsset?: boolean; verificationDocument?: boolean } = {}): Promise<{ url: string; previewUrl?: string }> {
   const fd = new FormData(); fd.append('file', file);
+  if (options.privateAsset) fd.append('visibility', 'private');
+  if (options.verificationDocument) fd.append('purpose', 'verification');
   const res = await fetch(apiUrl('/upload'), { method: 'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error || 'Upload failed');
-  return data.url;
+  return data;
 }
 
 export const qs = (o: Record<string, unknown>) => {

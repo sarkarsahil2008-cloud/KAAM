@@ -119,16 +119,21 @@ export function Prompt({ title, label, placeholder, cta, danger, required = true
 }
 
 // ---------- image picker ----------
-export function ImagePicker({ value, onChange, max = 5, label = 'Add photo' }: { value: string[]; onChange: (v: string[]) => void; max?: number; label?: string }) {
-  const toast = useToast(); const [busy, setBusy] = useState(false); const ref = useRef<HTMLInputElement>(null);
+export function ImagePicker({ value, onChange, max = 5, label = 'Add photo', privateUpload = false, privateDocument = false }: { value: string[]; onChange: (v: string[]) => void; max?: number; label?: string; privateUpload?: boolean; privateDocument?: boolean }) {
+  const toast = useToast(); const [busy, setBusy] = useState(false); const [previews, setPreviews] = useState<Record<string, string>>({}); const ref = useRef<HTMLInputElement>(null);
   const pick = async (files: FileList | null) => {
     if (!files?.length) return; setBusy(true);
-    try { const urls: string[] = []; for (const f of Array.from(files).slice(0, max - value.length)) urls.push(await upload(f)); onChange([...value, ...urls]); }
+    try {
+      const uploaded: { url: string; previewUrl?: string }[] = [];
+      for (const f of Array.from(files).slice(0, max - value.length)) uploaded.push(await upload(f, { privateAsset: privateUpload || privateDocument, verificationDocument: privateDocument }));
+      setPreviews((current) => ({ ...current, ...Object.fromEntries(uploaded.flatMap((asset) => asset.previewUrl ? [[asset.url, asset.previewUrl]] : [])) }));
+      onChange([...value, ...uploaded.map((asset) => asset.url)]);
+    }
     catch (e) { toast(e instanceof Error ? e.message : 'Upload failed', true); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
   };
   return (
     <div className="thumbs">
-      {value.map((u) => <div key={u} style={{ position: 'relative' }}><img className="thumb" src={assetUrl(u)} alt="" /><button type="button" aria-label="Remove photo" onClick={() => onChange(value.filter((x) => x !== u))} className="icon-btn" style={{ position: 'absolute', top: -10, right: -10, width: 26, height: 26, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 13 }}><Icon n="x" /></button></div>)}
+      {value.map((u) => <div key={u} style={{ position: 'relative' }}><img className="thumb" src={previews[u] || assetUrl(u)} alt="" /><button type="button" aria-label="Remove photo" onClick={() => onChange(value.filter((x) => x !== u))} className="icon-btn" style={{ position: 'absolute', top: -10, right: -10, width: 26, height: 26, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 13 }}><Icon n="x" /></button></div>)}
       {value.length < max && <button type="button" className="btn secondary sm" style={{ height: 64 }} onClick={() => ref.current?.click()} disabled={busy}>{busy ? <Spinner /> : <><Icon n="img" /> {label}</>}</button>}
       <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => pick(e.target.files)} />
     </div>

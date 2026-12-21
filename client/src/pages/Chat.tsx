@@ -44,7 +44,7 @@ export function ChatThread() {
   };
   const attach = async (f?: File) => {
     if (!f) return; setUploading(true);
-    try { await send('', await upload(f)); } catch (e) { toast(e instanceof Error ? e.message : 'Upload failed', true); } finally { setUploading(false); if (file.current) file.current.value = ''; }
+    try { await send('', (await upload(f, { privateAsset: true })).url); } catch (e) { toast(e instanceof Error ? e.message : 'Upload failed', true); } finally { setUploading(false); if (file.current) file.current.value = ''; }
   };
   if (loading) return <div className="page"><ListSkel n={3} /></div>;
   if (error || !data) return <div className="page"><ErrorState error={error || 'Not found'} retry={retry} /></div>;

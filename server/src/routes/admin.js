@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { all, get, run, tx } from '../db.js';
 import { auth, adminOnly, wrap, parse, bad, notFound, HttpError, notify, setting } from '../util.js';
+import { createSignedAssetUrl } from '../storage.js';
 
 const r = Router();
 r.use(auth, adminOnly);
@@ -45,13 +46,22 @@ r.post('/users/:id/status', wrap(async (req, res) => {
 }));
 
 // ----- providers -----
-r.get('/providers', async (req, res) => {
+r.get('/providers', wrap(async (req, res) => {
   const v = req.query.verification;
-  res.json(await all(`SELECT u.id,u.name,u.email,u.status,p.headline,p.city,p.verification,p.verification_doc,p.featured,p.commission_override,
+  res.json(await all(`SELECT u.id,u.name,u.email,u.status,p.headline,p.city,p.verification,
+    (p.verification_doc IS NOT NULL) has_verification_doc,p.featured,p.commission_override,
     (SELECT COUNT(*) FROM listings WHERE provider_id=u.id AND status='active') listings,
     (SELECT ROUND(AVG(rating),1) FROM reviews WHERE provider_id=u.id) rating
     FROM users u JOIN provider_profiles p ON p.user_id=u.id ${v ? 'WHERE p.verification=?' : ''} ORDER BY (p.verification='pending') DESC, u.id DESC`, ...(v ? [v] : [])));
-});
+}));
+r.get('/providers/:id/verification-doc', wrap(async (req, res) => {
+  const provider = await get('SELECT verification_doc FROM provider_profiles WHERE user_id=?', +req.params.id);
+  if (!provider?.verification_doc) throw notFound('Verification document not found');
+  const url = provider.verification_doc.startsWith('storage-private:')
+    ? await createSignedAssetUrl(provider.verification_doc)
+    : provider.verification_doc;
+  res.json({ url });
+}));
 r.post('/providers/:id/verify', wrap(async (req, res) => {
   const { decision, note } = parse(z.object({ decision: z.enum(['verified', 'rejected', 'unverified']), note: z.string().max(300).optional() }), req.body);
   const id = +req.params.id;

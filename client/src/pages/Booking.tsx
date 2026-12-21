@@ -50,7 +50,7 @@ export function BookingCreate() {
       <form className="stack-l" onSubmit={submit} noValidate>
         <div className="surface pad row"><Avatar name={l.provider.name} src={l.provider.avatar} /><div className="grow"><div className="bold">{l.title}</div><div className="small muted">{l.provider.name}</div></div><div className="price">{priceLabel(l)}</div></div>
         <Field label="Describe the problem" error={tried ? errs.desc : undefined}><textarea className="input" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="What needs to be done? Mention brand, size, symptoms…" maxLength={1500} aria-invalid={tried && !!errs.desc} /></Field>
-        <div className="stack-s"><span className="small bold">Photos of the problem (optional)</span><ImagePicker value={photos} onChange={setPhotos} max={5} /></div>
+        <div className="stack-s"><span className="small bold">Photos of the problem (optional)</span><ImagePicker value={photos} onChange={setPhotos} max={5} privateUpload /></div>
         {canEmergency && <div className="surface pad row between"><div><div className="bold">🚨 Emergency, come as soon as possible</div><div className="small muted">Skips slot selection. Provider may charge extra and will confirm.</div></div>
           <label className="switch"><input type="checkbox" role="switch" checked={emergency} onChange={(e) => setEmergency(e.target.checked)} aria-label="Emergency" /><i /></label></div>}
         {!emergency && <section className="stack-s"><h2>Date & time</h2>

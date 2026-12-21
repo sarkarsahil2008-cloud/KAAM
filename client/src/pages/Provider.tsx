@@ -236,7 +236,7 @@ export function ProviderProfileEdit() {
 }
 function VerifyUpload({ onDone, rejected }: { onDone: () => void; rejected: boolean }) {
   const [doc, setDoc] = useState<string[]>([]); const { run, busy } = useAction();
-  return <div className="stack">{rejected && <div className="banner bad">Your last document wasn't approved. Please upload a clearer one.</div>}<ImagePicker value={doc} onChange={(v) => setDoc(v.slice(-1))} max={1} label="Upload ID" />
+  return <div className="stack">{rejected && <div className="banner bad">Your last document wasn't approved. Please upload a clearer one.</div>}<ImagePicker value={doc} onChange={(v) => setDoc(v.slice(-1))} max={1} label="Upload ID" privateDocument />
     <Btn disabled={!doc.length} loading={busy === 'v'} onClick={() => run('v', () => api('/provider/verification', { body: { doc_url: doc[0] } }), 'Submitted for review').then(onDone)}>Submit for verification</Btn></div>;
 }
 export { upload, fmtDateTime, ymd, Verified };

@@ -1,28 +1,37 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
-import path from 'node:path';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { all, get, run, tx } from '../db.js';
 import { auth, providerOnly, wrap, parse, bad, notFound, signToken, addClient, removeClient, userFromToken, HttpError } from '../util.js';
+import { hasStorageConfig, isPublicAssetReference, uploadToStorage } from '../storage.js';
 
 const r = Router();
 
-// ---------- storage (local driver; swap for S3/Cloudinary by replacing this block) ----------
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: path.resolve('uploads'),
-    filename: (_q, f, cb) => cb(null, crypto.randomUUID() + path.extname(f.originalname).toLowerCase().replace(/[^.\w]/g, '')),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_q, f, cb) => cb(/^image\/(png|jpe?g|webp|gif)$/.test(f.mimetype) ? null : new HttpError(400, 'Only PNG, JPG, WEBP or GIF images allowed'), true),
 });
-r.post('/upload', auth, upload.single('file'), (req, res) => {
+r.post('/upload', auth, upload.single('file'), wrap(async (req, res) => {
   if (!req.file) throw bad('No file');
-  res.json({ url: '/uploads/' + req.file.filename });
-});
+  const privateAsset = req.body.visibility === 'private';
+  const verificationDocument = req.body.purpose === 'verification';
+  if (verificationDocument && (!privateAsset || !req.user.is_provider)) throw new HttpError(403, 'Provider verification documents only');
+  if (hasStorageConfig()) {
+    res.json(await uploadToStorage(req.file, req.user.id, privateAsset));
+    return;
+  }
+  if (process.env.NODE_ENV === 'production') throw new Error('Supabase Storage is not configured');
+  const filename = crypto.randomUUID() + path.extname(req.file.originalname).toLowerCase().replace(/[^.\w]/g, '');
+  await fs.mkdir(path.resolve('uploads'), { recursive: true });
+  await fs.writeFile(path.resolve('uploads', filename), req.file.buffer);
+  res.json({ url: '/uploads/' + filename });
+}));
 
 // ---------- auth ----------
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false });
@@ -185,7 +194,7 @@ r.delete('/provider/time-off/:id', auth, providerOnly, async (req, res) => {
   await run('DELETE FROM time_off WHERE id=? AND provider_id=?', req.params.id, req.user.id); res.json((await ownProfile(req.user.id)).time_off);
 });
 r.post('/provider/portfolio', auth, providerOnly, wrap(async (req, res) => {
-  const d = parse(z.object({ url: z.string().startsWith('/uploads/'), caption: z.string().max(100).optional() }), req.body);
+  const d = parse(z.object({ url: z.string().max(2048).refine(isPublicAssetReference, 'Invalid image URL'), caption: z.string().max(100).optional() }), req.body);
   if ((await get('SELECT COUNT(*) n FROM portfolio WHERE provider_id=?', req.user.id)).n >= 12) throw bad('Portfolio is limited to 12 images');
   await run('INSERT INTO portfolio (provider_id,url,caption) VALUES (?,?,?)', req.user.id, d.url, d.caption ?? null);
   res.status(201).json((await ownProfile(req.user.id)).portfolio);
@@ -194,7 +203,9 @@ r.delete('/provider/portfolio/:id', auth, providerOnly, async (req, res) => {
   await run('DELETE FROM portfolio WHERE id=? AND provider_id=?', req.params.id, req.user.id); res.json((await ownProfile(req.user.id)).portfolio);
 });
 r.post('/provider/verification', auth, providerOnly, wrap(async (req, res) => {
-  const d = parse(z.object({ doc_url: z.string().startsWith('/uploads/') }), req.body);
+  const d = parse(z.object({ doc_url: z.string().max(2048).refine((value) =>
+    value.startsWith('/uploads/') || (hasStorageConfig() && value.startsWith(`storage-private:${req.user.id}/`)),
+  'Upload a private verification document first') }), req.body);
   const p = await get('SELECT verification v FROM provider_profiles WHERE user_id=?', req.user.id);
   if (p.v === 'verified') throw new HttpError(409, 'Already verified');
   await run("UPDATE provider_profiles SET verification='pending', verification_doc=? WHERE user_id=?", d.doc_url, req.user.id);

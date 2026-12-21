@@ -5,6 +5,7 @@ import { all, get, run, tx } from '../db.js';
 import { auth, providerOnly, wrap, parse, bad, notFound, forbidden, HttpError, haversine, notify, commissionFor } from '../util.js';
 import { slotsFor } from './catalog.js';
 import { ensureConversation, addMessage } from './chat.js';
+import { createSignedAssetUrl, isAuthorizedAssetReference, isPrivateAssetReference } from '../storage.js';
 
 const r = Router();
 const TERMINAL = ['completed', 'cancelled'];
@@ -23,8 +24,9 @@ const SELECT = `
   JOIN users cu ON cu.id=b.customer_id JOIN users pu ON pu.id=b.provider_id JOIN provider_profiles p ON p.user_id=b.provider_id`;
 
 // What each side may see. Exact address only goes to the provider once the booking is confirmed.
-function view(b, uid, admin = false) {
+async function view(b, uid, admin = false) {
   const isProvider = b.provider_id === uid, out = { ...b, photos: JSON.parse(b.photos), status_label: LABEL[b.status] };
+  out.photos = await Promise.all(out.photos.map((photo) => isPrivateAssetReference(photo) ? createSignedAssetUrl(photo) : photo));
   if (!admin && REVEAL.includes(b.status)) out.contact_phone = isProvider ? b.customer_phone : b.provider_phone;
   delete out.customer_phone; delete out.provider_phone;
   const snap = b.address_snapshot ? JSON.parse(b.address_snapshot) : null;
@@ -52,7 +54,7 @@ const setStatus = async (b, status, actor, note, extra = {}) => {
 r.post('/bookings', auth, wrap(async (req, res) => {
   const d = parse(z.object({
     listing_id: z.number().int(), address_id: z.number().int().optional(), description: z.string().trim().min(10, 'Describe the problem in a few words').max(1500),
-    photos: z.array(z.string().startsWith('/uploads/')).max(5).default([]), scheduled_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Pick a date and time'),
+    photos: z.array(z.string().max(2048).refine((value) => isAuthorizedAssetReference(value, req.user.id), 'Invalid image URL')).max(5).default([]), scheduled_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Pick a date and time'),
     is_emergency: z.boolean().default(false),
   }), req.body);
   const l = await get(`SELECT l.*,p.lat,p.lng,p.radius_km,p.emergency pe,p.paused ppaused,u.status ustatus FROM listings l JOIN provider_profiles p ON p.user_id=l.provider_id JOIN users u ON u.id=l.provider_id WHERE l.id=?`, d.listing_id);
@@ -81,7 +83,7 @@ r.post('/bookings', auth, wrap(async (req, res) => {
     return id;
   });
   await notify(l.provider_id, d.is_emergency ? '🚨 Emergency booking request' : 'New booking request', `${req.user.name} · ${l.title}`, `/bookings/${id}`);
-  res.status(201).json(view(await load(id), req.user.id));
+  res.status(201).json(await view(await load(id), req.user.id));
 }));
 
 // ---------- list / detail ----------
@@ -91,13 +93,13 @@ r.get('/bookings', auth, wrap(async (req, res) => {
   const col = role === 'customer' ? 'b.customer_id' : 'b.provider_id';
   const statuses = status ? status.split(',') : null;
   const rows = await all(`${SELECT} WHERE ${col}=? ${statuses ? `AND b.status IN (${statuses.map(() => '?').join(',')})` : ''} ORDER BY b.scheduled_at DESC`, req.user.id, ...(statuses || []));
-  res.json(rows.map((b) => view(b, req.user.id)));
+  res.json(await Promise.all(rows.map((b) => view(b, req.user.id))));
 }));
 
 r.get('/bookings/:id', auth, wrap(async (req, res) => {
   const b = await access(+req.params.id, req.user);
   res.json({
-    ...view(b, req.user.id, req.user.role === 'admin'),
+    ...await view(b, req.user.id, req.user.role === 'admin'),
     events: await all('SELECT e.status,e.note,e.created_at,u.name actor FROM booking_events e LEFT JOIN users u ON u.id=e.actor_id WHERE booking_id=? ORDER BY e.id', b.id),
     transaction: await get('SELECT * FROM transactions WHERE booking_id=? ORDER BY id DESC LIMIT 1', b.id) ?? null,
     review: await get('SELECT id,rating,comment,reply,created_at FROM reviews WHERE booking_id=?', b.id) ?? null,
@@ -162,7 +164,7 @@ r.post('/bookings/:id/:action', auth, wrap(async (req, res, next) => {
   const d = a.schema ? parse(a.schema, req.body) : {};
   const n = await tx(async () => await a.run(b, req.user, d));
   if (n) await notify(n[0], n[1], n[2], `/bookings/${b.id}`);
-  res.json(view(await load(b.id), req.user.id));
+  res.json(await view(await load(b.id), req.user.id));
 }));
 
 // ---------- payments (sandbox only: no real money moves) ----------
@@ -256,7 +258,7 @@ r.get('/provider/dashboard', auth, providerOnly, async (req, res) => {
   res.json({
     pending: await n("status='pending'"), awaiting_customer: await n("status IN ('accepted','quotation_sent')"),
     active: await n("status IN ('confirmed','en_route','in_progress')"), completed: await n("status='completed'"),
-    today: (await all(`${SELECT} WHERE b.provider_id=? AND substr(b.scheduled_at,1,10)=CURRENT_DATE::text AND b.status IN ('confirmed','en_route','in_progress') ORDER BY b.scheduled_at`, id)).map((b) => view(b, id)),
+    today: await Promise.all((await all(`${SELECT} WHERE b.provider_id=? AND substr(b.scheduled_at,1,10)=CURRENT_DATE::text AND b.status IN ('confirmed','en_route','in_progress') ORDER BY b.scheduled_at`, id)).map((b) => view(b, id))),
     rating: await get('SELECT ROUND(AVG(rating),1) avg, COUNT(*) count FROM reviews WHERE provider_id=?', id),
     month_net: (await get("SELECT COALESCE(SUM(provider_amount),0) v FROM transactions WHERE payee_id=? AND status='paid' AND to_char(created_at,'YYYY-MM')=to_char(NOW(),'YYYY-MM')", id)).v,
     verification: (await get('SELECT verification v FROM provider_profiles WHERE user_id=?', id)).v,
@@ -265,7 +267,7 @@ r.get('/provider/dashboard', auth, providerOnly, async (req, res) => {
 r.get('/provider/calendar', auth, providerOnly, wrap(async (req, res) => {
   const { month } = parse(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }), req.query);
   res.json({
-    bookings: (await all(`${SELECT} WHERE b.provider_id=? AND substr(b.scheduled_at,1,7)=? AND b.status NOT IN ('cancelled') ORDER BY b.scheduled_at`, req.user.id, month)).map((b) => view(b, req.user.id)),
+    bookings: await Promise.all((await all(`${SELECT} WHERE b.provider_id=? AND substr(b.scheduled_at,1,7)=? AND b.status NOT IN ('cancelled') ORDER BY b.scheduled_at`, req.user.id, month)).map((b) => view(b, req.user.id))),
     time_off: await all("SELECT id,date,note FROM time_off WHERE provider_id=? AND substr(date,1,7)=?", req.user.id, month),
   });
 }));

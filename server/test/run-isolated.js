@@ -18,7 +18,7 @@ try {
   testUrl.searchParams.set('options', `-c search_path=${schema}`);
   const testArgs = ['--test'];
   if (process.env.TEST_NAME_PATTERN) testArgs.push('--test-name-pattern', process.env.TEST_NAME_PATTERN);
-  testArgs.push('test/api.test.js');
+  testArgs.push('test/api.test.js', 'test/storage.test.js');
   const child = spawn(process.execPath, testArgs, {
     cwd: process.cwd(),
     env: { ...process.env, DATABASE_URL: testUrl.toString() },

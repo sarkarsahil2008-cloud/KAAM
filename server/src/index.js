@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate } from './migrate.js';
 import { HttpError } from './util.js';
+import { assertStorageConfigured } from './storage.js';
 import { db } from './db.js';
 import account from './routes/account.js';
 import catalog from './routes/catalog.js';
@@ -14,11 +15,12 @@ import bookings from './routes/bookings.js';
 import chat from './routes/chat.js';
 import admin from './routes/admin.js';
 
+const production = process.env.NODE_ENV === 'production';
+if (production) assertStorageConfigured();
 await migrate();
 export const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
-const production = process.env.NODE_ENV === 'production';
 const allowedOrigins = new Set((process.env.CORS_ORIGIN || '').split(',').map((origin) => origin.trim()).filter(Boolean));
 if (production && !allowedOrigins.size) throw new Error('CORS_ORIGIN is required in production');
 app.use(cors({

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { all, get, run } from '../db.js';
 import { auth, optionalAuth, providerOnly, wrap, parse, bad, notFound, forbidden, haversine, fuzz } from '../util.js';
+import { isPublicAssetReference } from '../storage.js';
 
 const r = Router();
 const STOP = new Set('i need someone to a an the my me for of on in at with please want looking find get can you who someone anyone do have is are help fix'.split(' '));
@@ -205,7 +206,7 @@ const listingSchema = z.object({
   duration_min: z.number().int().min(15).max(24 * 60).nullable().optional(),
   location_type: z.enum(['home_visit', 'remote', 'both']).default('home_visit'),
   requirements: z.string().max(500).default(''), emergency: z.boolean().default(false),
-  photos: z.array(z.string().startsWith('/uploads/')).max(6).default([]),
+  photos: z.array(z.string().max(2048).refine(isPublicAssetReference, 'Invalid image URL')).max(6).default([]),
 }).refine((d) => d.pricing_model === 'quote' || d.price, { message: 'Set a price (fixed or hourly listings need one)', path: ['price'] });
 
 const checkCategory = async (pid, cid) => {

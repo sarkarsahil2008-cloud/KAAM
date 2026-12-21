@@ -18,10 +18,12 @@ Run `npm --prefix server run migrate` to apply the PostgreSQL schema. The migrat
 
 - **Supabase:** use the existing KAAM project and its PostgreSQL connection string as the backend-only `DATABASE_URL`. Set `PGSSLMODE=require`. Do not put database credentials in frontend or Android variables. The production database migration enables RLS and revokes direct `anon`/`authenticated` table access; application requests go through the Express API.
 - **Render backend:** deploy the repository root with Node.js 22+, build command `npm ci && npm --prefix server ci && npm --prefix client ci && npm run build`, and start command `npm start`. Set `NODE_ENV=production`, `PORT` (Render supplies it), `DATABASE_URL`, `PGSSLMODE=require`, a unique random `JWT_SECRET`, and `CORS_ORIGIN` to the exact Vercel origin plus `https://localhost` for the Capacitor Android WebView. Set the health check path to `/api/health`. The health check verifies PostgreSQL connectivity.
-- **Uploads:** the current backend writes to `server/uploads`. Use a Render persistent disk mounted at `/opt/render/project/src/server/uploads` before accepting uploads in production; an ephemeral filesystem can lose uploaded images when the service restarts. Persistent disks and production service plans may incur charges.
+- **Uploads:** production uploads use two Supabase Storage buckets: `kaam-public` for marketplace images and `kaam-private` for booking/chat attachments and provider identity documents. The backend requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; enter the service key only in the backend's private environment settings. The private bucket is not public; booking/chat responses issue short-lived signed URLs only to participants, and the admin API signs identity documents only after admin authorization. Development can still use local disk when Storage credentials are absent.
 - **Vercel frontend:** set the project root directory to `client`, build command to `npm run build`, output directory to `dist`, and environment variable `VITE_API_BASE_URL` to the HTTPS Render service origin (without `/api` or a trailing slash). `client/vercel.json` provides SPA route fallback.
 - **Capacitor:** build/sync with `VITE_API_BASE_URL` set to the same Render HTTPS origin. Keep the Android application ID `com.kaam.app`. A release APK must be signed with a privately stored release keystore before distribution; never commit the keystore or its passwords.
-- **Not configured here:** no Render/Vercel credentials are available in this environment. Create the hosting services, enter secrets privately in their dashboards, and select any paid plan only after reviewing its price. Do not use the demo seed against production data.
+- **Not deployed yet:** no Render service or Vercel deployment has been created. Enter required secrets privately in the hosting dashboards. The Render Free instance has an ephemeral filesystem, so production uploads must use the configured Supabase Storage buckets; do not select a paid plan without reviewing its price. Do not use the demo seed against production data.
+
+The existing Supabase project has both Storage buckets provisioned by [`supabase/migrations/20261221000000_kaam_storage_buckets.sql`](./supabase/migrations/20261221000000_kaam_storage_buckets.sql). Apply this migration to any new project before its first upload. The Storage service-role key is available in the Supabase Dashboard under Project Settings → API Keys; never put it in Vercel, the Android app, source control, or chat.
 
 Environment templates: `server/.env.example` and `client/.env.example`. The existing `client/.env.production.example` is for the Capacitor production build.
 
@@ -48,7 +50,7 @@ UPI/card/net banking record **test transactions** (clearly labelled, no money mo
 
 ## Not built yet (honest list)
 - Native app: this is a responsive web app, not React Native/Flutter. The API is client-agnostic.
-- Image uploads use local disk (`server/uploads`); swap the storage block in `routes/account.js` for S3/Cloudinary.
+- Production image uploads use Supabase Storage; the local-disk fallback is for development only.
 - Push notifications (FCM/web-push): in-app notifications + live SSE only.
 - Phase 3: subscriptions, referrals, promo campaigns, advanced analytics. Featured providers and emergency discovery are in.
 - Search is keyword/synonym scoring in the app layer, fine for thousands of listings; move to Postgres full-text/PostGIS at scale.
@@ -58,4 +60,4 @@ UPI/card/net banking record **test transactions** (clearly labelled, no money mo
 The project has PostgreSQL schema migrations, and no SQLite database file was found in the checkout. Applying migrations creates missing PostgreSQL tables but does not transfer rows from an SQLite file. If you have an existing SQLite database stored elsewhere, preserve a backup and provide its location before importing it. Do not run the demo seed against a database containing data.
 
 ## Android APK
-See [`ANDROID-APK-SETUP.md`](./ANDROID-APK-SETUP.md) for the Capacitor Android wrapper setup and APK build steps. The Android wrapper is prepared, but a persistent public API deployment and durable database/upload storage are still required before public distribution.
+See [`ANDROID-APK-SETUP.md`](./ANDROID-APK-SETUP.md) for the Capacitor Android wrapper setup and APK build steps. The Android wrapper is prepared, but the public API deployment, Android SDK, and a private release signing key are still required before public distribution.
