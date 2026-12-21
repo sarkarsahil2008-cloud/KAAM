@@ -2,6 +2,12 @@
 
 Working MVP of a services marketplace: customers book providers, providers set their own prices, admins moderate.
 
+## Download Android APK
+- **Direct download:** [KAAM-debug.apk (v1.0.1-debug)](https://github.com/sarkarsahil2008-cloud/KAAM/releases/download/v1.0.1-debug/KAAM-debug.apk)
+- **Release notes & all builds:** [GitHub Releases](https://github.com/sarkarsahil2008-cloud/KAAM/releases/tag/v1.0.1-debug)
+
+> Debug APK for testing on Android devices. Enable **Install unknown apps** on your device when prompted. Connected to the live API at `https://kaam-2rwc.onrender.com`.
+
 ## Run it
 ```bash
 npm run setup      # install server + client
@@ -18,7 +24,7 @@ Run `npm --prefix server run migrate` to apply the PostgreSQL schema. The migrat
 
 - **Supabase:** use the existing KAAM project and its PostgreSQL connection string as the backend-only `DATABASE_URL`. Set `PGSSLMODE=require`. Do not put database credentials in frontend or Android variables. The production database migration enables RLS and revokes direct `anon`/`authenticated` table access; application requests go through the Express API.
 - **Render backend:** deploy the repository root with Node.js 22+, build command `npm ci && npm --prefix server ci && npm --prefix client ci && npm run build`, and start command `npm start`. Set `NODE_ENV=production`, `PORT` (Render supplies it), `DATABASE_URL`, `PGSSLMODE=require`, a unique random `JWT_SECRET`, and `CORS_ORIGIN` to the exact Vercel origin plus `https://localhost` for the Capacitor Android WebView. Set the health check path to `/api/health`. The health check verifies PostgreSQL connectivity.
-- **Uploads:** production uploads use two Supabase Storage buckets: `kaam-public` for marketplace images and `kaam-private` for booking/chat attachments and provider identity documents. The backend requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; enter the service key only in the backend's private environment settings. The private bucket is not public; booking/chat responses issue short-lived signed URLs only to participants, and the admin API signs identity documents only after admin authorization. Development can still use local disk when Storage credentials are absent.
+- **Uploads:** production uploads use two Supabase Storage buckets: `kaam-public` for marketplace images and `kaam-private` for booking/chat attachments and provider identity documents. The backend requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; enter the **legacy `service_role` JWT key** (starting with `eyJ...`, not the newer `sb_secret_...` key) only in the backend's private environment settings. The private bucket is not public; booking/chat responses issue short-lived signed URLs only to participants, and the admin API signs identity documents only after admin authorization. Development can still use local disk when Storage credentials are absent.
 - **Vercel frontend:** set the project root directory to `client`, build command to `npm run build`, output directory to `dist`, and environment variable `VITE_API_BASE_URL` to the HTTPS Render service origin (without `/api` or a trailing slash). `client/vercel.json` provides SPA route fallback.
 - **Capacitor:** build/sync with `VITE_API_BASE_URL` set to the same Render HTTPS origin. Keep the Android application ID `com.kaam.app`. A release APK must be signed with a privately stored release keystore before distribution; never commit the keystore or its passwords.
 - **Not deployed yet:** no Render service or Vercel deployment has been created. Enter required secrets privately in the hosting dashboards. The Render Free instance has an ephemeral filesystem, so production uploads must use the configured Supabase Storage buckets; do not select a paid plan without reviewing its price. Do not use the demo seed against production data.
@@ -60,4 +66,6 @@ UPI/card/net banking record **test transactions** (clearly labelled, no money mo
 The project has PostgreSQL schema migrations, and no SQLite database file was found in the checkout. Applying migrations creates missing PostgreSQL tables but does not transfer rows from an SQLite file. If you have an existing SQLite database stored elsewhere, preserve a backup and provide its location before importing it. Do not run the demo seed against a database containing data.
 
 ## Android APK
-See [`ANDROID-APK-SETUP.md`](./ANDROID-APK-SETUP.md) for the Capacitor Android wrapper setup and APK build steps. The Android wrapper is prepared, but the public API deployment, Android SDK, and a private release signing key are still required before public distribution.
+- **Download:** [KAAM-debug.apk (v1.0.1-debug)](https://github.com/sarkarsahil2008-cloud/KAAM/releases/download/v1.0.1-debug/KAAM-debug.apk) ([Release page](https://github.com/sarkarsahil2008-cloud/KAAM/releases/tag/v1.0.1-debug))
+
+See [`ANDROID-APK-SETUP.md`](./ANDROID-APK-SETUP.md) for the Capacitor Android wrapper setup and APK build steps. For public distribution, build and sign a release APK with a private release keystore.
