@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.gradle/
+.vercel/
+*.db
+*.db-*
+.env*
+!.env.example
+!**/.env.example
+!client/.env.production.example
+server/uploads/*
+!server/uploads/.gitkeep
+*.jks
+*.keystore
+google-services.json

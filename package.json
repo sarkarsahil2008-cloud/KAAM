@@ -1,0 +1,20 @@
+{
+  "name": "kaam",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix server i && npm --prefix client i",
+    "seed": "npm --prefix server run seed",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "test": "npm --prefix server test",
+    "android:install": "npm --prefix client install",
+    "android:add": "npm --prefix client run android:add",
+    "android:sync": "npm --prefix client run android:sync",
+    "android:open": "npm --prefix client run android:open"
+  },
+  "devDependencies": {
+    "supabase": "^3.7.0"
+  }
+}
